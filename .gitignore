@@ -1,0 +1,6 @@
+node_modules/
+.DS_Store
+*.zip
+# Token / config local — nunca vai para o repo
+config.local.json
+*.local
