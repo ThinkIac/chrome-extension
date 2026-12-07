@@ -18,13 +18,26 @@ O cérebro continua no Runtime; a extensão só dá olhos (ler a página) e voz
   com timeout de 30 s e erros legíveis (sem token, 401, timeout).
 - Seletor de ligação: Cloud fixo; Local desativado com "em breve via Desktop".
 
-## Ponte WebSocket (V1, cliente pronto, servidor stub)
+## Ponte WebSocket — Opção A (@stream, sem mudança no kernel)
 
-`lib/bridge.js` + `background.js` abrem `wss://thinkiac.cloud/extension`
-com reconnect e backoff (1s, 2s, 4s, 8s, 16s, 30s). O servidor ainda
-**não** implementa este endpoint — é um stub do lado do servidor, num
-pacote/repo separado (ver abaixo). Sem o servidor, a ponte fica em
-`disconnected` e tenta reconectar; o chat MCP da Fase 1 continua a funcionar.
+`lib/bridge.js` + `background.js` abrem `wss://thinkiac.cloud/ws?session=ext-<id>`
+(hub WebSocket já existente do Runtime, id estável gerado uma vez e
+guardado em `chrome.storage.local`) com reconnect e backoff (1s, 2s, 4s,
+8s, 16s, 30s). Todos os frames levam `channel: 'browser-extension:link'`,
+senão a rota do kernel ignora-os. O lado do servidor é a rota `@stream`
+`router_link` em `src/routes.js` do pacote `browser-extension` — **não
+há endpoint `/extension` nem `attachTransport`**: essa era a opção
+anterior e nunca funcionaria, porque não existe servidor WebSocket em
+`/extension`, o `onBoot` nunca é invocado com `wss`/`authenticate` e
+não existe nenhuma função `authenticate()` do host.
+
+**Instalação no cloud ainda pendente:** o pacote já está no repo
+`ThinkIac/browser-extension`, mas tem de ser instalado no cloud via
+MCP (`write_file` para `packages/browser-extension/` + `runtime_commit`)
+e o Runtime tem de reiniciar — no log deve aparecer
+`browser-extension registered [WS:bidirectional] /browser-extension/link`.
+Sem isso, a ponte fica em `disconnected` e tenta reconectar; o chat MCP
+da Fase 1 continua a funcionar.
 
 ### Formato das mensagens
 
@@ -32,27 +45,43 @@ Cliente → servidor, logo após abrir (WebSocket no browser não aceita
 header `Authorization`, por isso o Bearer vai no 1º frame, sobre `wss`):
 
 ```json
-{"type": "auth", "token": "<Bearer>", "pairingCode": "ABC123", "client": "thinkiac-chrome-extension/0.2.0"}
+{"type": "auth", "token": "<Bearer>", "pairingCode": "123456", "client": "thinkiac-chrome-extension/0.3.0", "channel": "browser-extension:link"}
+```
+
+Servidor → cliente, após auth aceite:
+
+```json
+{"type": "session", "sessionId": "ext-...", "channel": "browser-extension:link"}
 ```
 
 Servidor → cliente, chamada JSON-RPC 2.0; cliente responde com `result`
-ou `error` com o mesmo `id`:
+ou `error` com o mesmo `id` (e o mesmo `channel`):
 
 ```json
-{"jsonrpc": "2.0", "id": 7, "method": "browser.navigate", "params": {"url": "https://example.com"}}
-{"jsonrpc": "2.0", "id": 7, "result": {"ok": true, "tabId": 1, "url": "https://example.com"}}
+{"jsonrpc": "2.0", "id": 7, "method": "page.navigate", "params": {"url": "https://example.com"}, "channel": "browser-extension:link"}
+{"jsonrpc": "2.0", "id": 7, "result": {"ok": true, "tabId": 1, "url": "https://example.com"}, "channel": "browser-extension:link"}
 ```
 
-Métodos suportados: `browser.navigate`, `browser.read_page`,
-`browser.click`, `browser.type`, `browser.screenshot`. O servidor pode
-ainda enviar `{"type": "session", "sessionId": "..."}` e `{"type": "ping"}`.
+Métodos enviados pelo servidor: `page.navigate`, `page.read`,
+`page.click`, `page.type`, `page.screenshot` (a ponte aceita também
+os nomes `browser.*`). O servidor pode ainda enviar `{"type": "ping"}`
+— a ponte responde `{"type": "pong"}`.
 
-### Pareamento
+### Pareamento (o painel gera, tu digitas na extensão)
 
-A extensão gera um código de 6 caracteres (guardado em
-`chrome.storage.local`), mostra-o no painel e envia-o no `auth`. O
-utilizador confirma esse código no painel "Extensões conectadas" do
-workspace, que valida o pareamento no servidor.
+1. No workspace, abre o painel **Extensões conectadas** e gera um
+   código: o servidor devolve um código de 6 dígitos, de uso único,
+   válido por 10 minutos.
+2. Digita esse código no campo "Código de pareamento" do side panel
+   da extensão e clica em "Guardar código". O código fica só em
+   `chrome.storage.local` e nunca é mostrado por extenso no painel
+   (só "•••••• (guardado)").
+3. Clica em "Ligar ponte": a extensão lê o código guardado do storage
+   a cada ligação (nunca usa um valor em cache) e envia-o no 1º frame
+   `auth`. O servidor consome-o — um segundo uso do mesmo código
+   falha, e sem código a ponte fica em `no-pairing-code`.
+4. Se o código expirar ou já tiver sido usado, gera outro no painel
+   e repete o passo 2. A extensão nunca gera o seu próprio código.
 
 ### Limites de segurança
 
@@ -68,14 +97,18 @@ workspace, que valida o pareamento no servidor.
 
 ### Pacote do servidor (repo separado)
 
-O lado do servidor — pacote `browser-extension`/`extension-bridge` com as
-tools `browser.*`, o endpoint `/extension`, o registo de sessões e o painel
-"Extensões conectadas" — vive num repositório separado do ThinkIac, não
-nesta extensão. Esta extensão é o repo `ThinkIac/chrome-extension`.
+O lado do servidor — pacote `browser-extension` com as tools
+`browser.*`, a rota `@stream` (`router_link`, canal
+`browser-extension:link` no hub `/ws`) e o painel "Extensões
+conectadas" — vive num repositório separado do ThinkIac, não nesta
+extensão. Esta extensão é o repo `ThinkIac/chrome-extension`.
+Instalação no cloud pendente: `write_file` + `runtime_commit` +
+restart (ver secção da ponte acima).
 
 ## O que NÃO está implementado
 
-- Servidor da ponte (`wss://thinkiac.cloud/extension`) — stub.
+- Instalação do pacote no cloud + restart (a ponte fica em
+  `disconnected` até lá) — ver secção da ponte acima.
 - Modo Local via Desktop `.exe` (V1) — só existe o stub `localConfig` em
   `lib/thinkiac-client.js` com TODO.
 - Cloud via `.exe` (proxy sem token na extensão) — modo 2 do plano.
@@ -124,7 +157,7 @@ sidepanel.html / .js   UI do painel lateral + estado da ponte e aprovação
 background.js          service worker: aba ativa, injeção, ponte (dono)
 content.js             extração da página + executeAction (sem senhas)
 lib/thinkiac-client.js Cliente MCP Cloud + stub Local
-lib/bridge.js          WebSocket p/ wss://thinkiac.cloud/extension (stub srv)
+lib/bridge.js          WebSocket p/ wss://thinkiac.cloud/ws?session=ext-<id>, canal browser-extension:link
 README.md              este ficheiro
 .gitignore
 ```

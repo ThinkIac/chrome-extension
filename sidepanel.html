@@ -42,6 +42,9 @@
   <div id="bridgeStatus">Ponte: desligada</div>
   <div id="bridgeSession">Sessão: —</div>
   <div id="bridgePairing">Código de pareamento: —</div>
+  <label for="pairingCode">Código de pareamento (do painel "Extensões conectadas")</label>
+  <input type="text" id="pairingCode" placeholder="Código do painel" inputmode="numeric" maxlength="6" autocomplete="off">
+  <button id="savePairingCode" type="button">Guardar código</button>
   <button id="connectBridge" type="button">Ligar ponte</button>
   <button id="disconnectBridge" type="button">Desligar ponte</button>
   <div id="approval" hidden>
@@ -61,7 +64,7 @@
   <a id="downloadUpdate" href="https://github.com/ThinkIac/chrome-extension/archive/refs/heads/main.zip" target="_blank" rel="noopener">Baixar atualização do GitHub (.zip)</a>
   <p>Depois de baixar, descompacte e em chrome://extensions ative o Modo do desenvolvedor e clique em "Carregar sem compactação" na pasta. O pacote do servidor está em <a href="https://github.com/ThinkIac/browser-extension" target="_blank" rel="noopener">ThinkIac/browser-extension</a>.</p>
 </div>
-<p class="hint">Fase 1 + ponte V1: leitura e conversa via Cloud; a ponte WebSocket recebe chamadas do servidor (navegar, ler, captura) e só clica/escreve com a tua aprovação de 1 vez. Endpoint do servidor ainda stub.</p>
+<p class="hint">Fase 1 + ponte @stream: leitura e conversa via Cloud; a ponte WebSocket liga-se ao hub /ws (canal browser-extension:link) e recebe chamadas do servidor (navegar, ler, captura) e só clica/escreve com a tua aprovação de 1 vez.</p>
 <style>
   #bridge { padding: 10px 12px; border-bottom: 1px solid #ddd; font-size: 12px; }
   #bridgeStatus { font-weight: bold; }

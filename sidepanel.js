@@ -91,7 +91,8 @@
     if (!b) return;
     bridgeEl.textContent = 'Ponte: ' + b.status;
     sessionEl.textContent = 'Sessão: ' + (b.sessionShort || '—');
-    pairingEl.textContent = 'Código de pareamento: ' + (b.pairingCode || '—');
+    // O código nunca é mostrado por extenso: só se há um guardado.
+    pairingEl.textContent = 'Código de pareamento: ' + (b.pairingCode ? '•••••• (guardado)' : '—');
     if (b.pendingApproval) showApproval(b.pendingApproval);
     else if (b.status !== 'awaiting-approval') { approvalEl.hidden = true; pendingApprovalId = null; }
   }
@@ -112,9 +113,23 @@
     if (msg && msg.type === 'bridgeApprovalRequest' && msg.request) showApproval(msg.request);
   });
 
+  document.getElementById('savePairingCode').addEventListener('click', async function () {
+    var codeEl = document.getElementById('pairingCode');
+    var code = (codeEl.value || '').trim();
+    if (!/^\d{6}$/.test(code)) { addMessage('system', 'O código de pareamento tem de ter 6 dígitos.'); return; }
+    var res = await sendToBackground({ type: 'savePairingCode', code: code });
+    codeEl.value = '';
+    if (res && res.ok) { addMessage('system', 'Código de pareamento guardado. Agora podes ligar a ponte.'); refreshBridge(); }
+    else addMessage('system', 'Falha ao guardar o código: ' + (res && res.error));
+  });
   document.getElementById('connectBridge').addEventListener('click', async function () {
     var res = await sendToBackground({ type: 'connectBridge' });
-    if (res && res.ok) renderBridge(res.bridge);
+    if (res && res.ok) {
+      renderBridge(res.bridge);
+      if (res.bridge && res.bridge.status === 'no-pairing-code') {
+        addMessage('system', 'Guarda primeiro o código de pareamento do painel "Extensões conectadas".');
+      }
+    }
     else addMessage('system', 'Falha ao ligar a ponte: ' + (res && res.error));
   });
   document.getElementById('disconnectBridge').addEventListener('click', async function () {

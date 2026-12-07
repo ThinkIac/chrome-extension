@@ -86,6 +86,10 @@ chrome.runtime.onMessage.addListener(function (msg, _sender, sendResponse) {
         sendResponse({ ok: true, reply: reply });
       } else if (msg.type === 'getBridgeStatus') {
         sendResponse({ ok: true, bridge: bridge.getStatus() });
+      } else if (msg.type === 'savePairingCode') {
+        // Código de 6 dígitos gerado pelo painel "Extensões conectadas".
+        var saved = await bridge.setPairingCode(msg.code);
+        sendResponse({ ok: saved, bridge: bridge.getStatus(), error: saved ? undefined : 'O código tem de ter 6 dígitos.' });
       } else if (msg.type === 'connectBridge') {
         await bridge.connect();
         sendResponse({ ok: true, bridge: bridge.getStatus() });
