@@ -52,11 +52,19 @@ jobs:
           zip -r "$ZIP" manifest.json background.js content.js sidepanel.html sidepanel.js lib
           unzip -l "$ZIP"
 
+      # O artifact leva os ficheiros da extensão (não o .zip): ao descarregar,
+      # o zip do artifact já é a pasta da extensão — sem zip dentro de zip.
       - name: Upload installable zip
         uses: actions/upload-artifact@v4
         with:
           name: thinkiac-chrome-extension
-          path: thinkiac-chrome-extension-*.zip
+          path: |
+            manifest.json
+            background.js
+            content.js
+            sidepanel.html
+            sidepanel.js
+            lib
           if-no-files-found: error
           retention-days: 90
 
@@ -78,8 +86,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="${GITHUB_REF_NAME}"
+          VERSION="${TAG#v}"
+          ZIP="thinkiac-chrome-extension-${VERSION}.zip"
+          (cd dist && zip -r "../${ZIP}" manifest.json background.js content.js sidepanel.html sidepanel.js lib)
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" dist/*.zip --clobber
+            gh release upload "$TAG" "$ZIP" --clobber
           else
-            gh release create "$TAG" dist/*.zip --title "ThinkIac for Chrome $TAG" --generate-notes
+            gh release create "$TAG" "$ZIP" --title "ThinkIac for Chrome $TAG" --generate-notes
           fi
